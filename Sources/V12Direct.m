@@ -493,7 +493,7 @@ static NSURLSessionDataTask *V12ExecuteRequest(NSURLSession *session,
         if (error &&
             [finalRequest.URL.scheme.lowercaseString isEqualToString:@"http"] &&
             [error.domain isEqualToString:NSURLErrorDomain] &&
-            error.code == NSURLErrorAppTransportSecurityRequiresLegacyLoad) {
+            error.code == NSURLErrorAppTransportSecurityRequiresSecureConnection) {
             V12PerformPlainHTTPRequest(finalRequest, completion);
             return;
         }
