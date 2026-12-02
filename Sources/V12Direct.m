@@ -16,9 +16,8 @@ static NSString *const V12HandledPropertyKey = @"V12Direct.HandledRequest";
 
 static NSArray<NSString *> *V12DefaultTargetDomains(void) {
     return @[
-        @"*.habby.cn",
-        @"*.danke.habby.cn",
-        @"*.habby.com",
+        @"prod-game-danke.lezuan.net",
+        @"prod-game.survivorio.com",
     ];
 }
 
@@ -493,7 +492,7 @@ static NSURLSessionDataTask *V12ExecuteRequest(NSURLSession *session,
         if (error &&
             [finalRequest.URL.scheme.lowercaseString isEqualToString:@"http"] &&
             [error.domain isEqualToString:NSURLErrorDomain] &&
-            error.code == NSURLErrorAppTransportSecurityRequiresSecureConnection) {
+            error.code == NSURLErrorAppTransportSecurityRequiresLegacyLoad) {
             V12PerformPlainHTTPRequest(finalRequest, completion);
             return;
         }
@@ -567,6 +566,7 @@ static NSURLSessionConfiguration *V12CreateBypassSessionConfiguration(void) {
 - (nullable NSURL *)activeServerOrigin;
 - (nullable NSString *)activeBearerToken;
 - (void)handleUnauthorizedResponseForToken:(nullable NSString *)usedToken;
+- (void)refreshTargetDomainsIfNeeded;
 @end
 
 @interface V12DirectSessionDelegate : NSObject <NSURLSessionDelegate, NSURLSessionTaskDelegate>
@@ -1162,6 +1162,45 @@ didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge
     return YES;
 }
 
+- (void)refreshTargetDomainsIfNeeded {
+    if (!self.isAuthenticated) {
+        return;
+    }
+    NSURL *origin = [self activeServerOrigin];
+    if (!origin) {
+        return;
+    }
+    NSURLComponents *parts = [NSURLComponents componentsWithURL:origin resolvingAgainstBaseURL:NO];
+    parts.path = @"/api/config";
+    if (!parts.URL) {
+        return;
+    }
+    NSMutableURLRequest *request = [NSMutableURLRequest requestWithURL:parts.URL
+                                                           cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                                       timeoutInterval:10];
+    request.HTTPMethod = @"GET";
+    [NSURLProtocol setProperty:@YES forKey:V12HandledPropertyKey inRequest:request];
+    V12ExecuteRequest(self.session, request, ^(NSData *data, NSURLResponse *response, NSError *error) {
+        if (error || ![response isKindOfClass:NSHTTPURLResponse.class]) {
+            return;
+        }
+        NSHTTPURLResponse *http = (NSHTTPURLResponse *)response;
+        if (http.statusCode != 200 || data.length == 0) {
+            return;
+        }
+        id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:NULL];
+        NSDictionary *reply = [json isKindOfClass:NSDictionary.class] ? json : nil;
+        NSArray<NSString *> *serverDomains = V12NormalizeDomains(reply[@"target_domains"]);
+        if (serverDomains.count == 0) {
+            return;
+        }
+        @synchronized (self) {
+            self.cachedTargetDomains = serverDomains;
+        }
+        [NSUserDefaults.standardUserDefaults setObject:serverDomains forKey:V12DomainsPreference];
+    });
+}
+
 @end
 
 __attribute__((constructor))
@@ -1169,6 +1208,7 @@ static void V12DirectAutoInit(void) {
     @autoreleasepool {
         [V12DirectClient installNetworkInterceptor];
         V12DirectClient *client = [V12DirectClient sharedClient];
+        [client refreshTargetDomainsIfNeeded];
 
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         [center addObserverForName:UIApplicationDidFinishLaunchingNotification
