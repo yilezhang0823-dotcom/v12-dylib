@@ -17,7 +17,7 @@ xcrun --sdk iphoneos clang -target "$target" -isysroot "$sdk_path" \
     -current_version 1.0.0 -compatibility_version 1.0.0 \
     "$root/Sources/V12Direct.m" -o "$dylib"
 
-xcrun lipo -verify_arch arm64 "$dylib"
+xcrun lipo "$dylib" -verify_arch arm64
 xcrun nm -gU "$dylib" | grep ' _OBJC_CLASS_\$_V12DirectClient$'
 xcrun otool -L "$dylib"
 
