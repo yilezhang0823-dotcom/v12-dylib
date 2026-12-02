@@ -1,0 +1,30 @@
+name: Build V12Direct iOS Dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build.yml
+      - Sources/**
+      - scripts/build.sh
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Compile arm64 V12Direct.dylib
+        run: bash scripts/build.sh
+      - name: Upload V12Direct.dylib
+        uses: actions/upload-artifact@v7
+        with:
+          name: V12Direct-dylib
+          path: build/V12Direct.dylib
+          archive: false
+          if-no-files-found: error
